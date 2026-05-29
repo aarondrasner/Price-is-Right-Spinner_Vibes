@@ -15,9 +15,13 @@ const COLORS = [
 ];
 
 // Point on circle for an angle measured clockwise from the top (12 o'clock).
+// Round to 3 decimals so SSR and client markup match exactly (avoids hydration drift).
 function pointAt(angleDeg: number, radius: number) {
   const rad = (angleDeg * Math.PI) / 180;
-  return { x: radius * Math.sin(rad), y: -radius * Math.cos(rad) };
+  return {
+    x: Number((radius * Math.sin(rad)).toFixed(3)),
+    y: Number((-radius * Math.cos(rad)).toFixed(3)),
+  };
 }
 
 function segmentPath(index: number) {
@@ -40,9 +44,16 @@ export default function Home() {
     () =>
       VIDEOS.map((video, i) => {
         const centerAngle = i * SEG_ANGLE + SEG_ANGLE / 2;
-        const labelPos = pointAt(centerAngle, R * 0.62);
+        const labelPos = pointAt(centerAngle, R * 0.66);
         return { video, i, centerAngle, labelPos, path: segmentPath(i) };
       }),
+    []
+  );
+
+  // Pegs sit on the boundary between each pair of segments, just outside the face.
+  const pegs = useMemo(
+    () =>
+      Array.from({ length: SEGMENTS }, (_, i) => pointAt(i * SEG_ANGLE, R + 6)),
     []
   );
 
@@ -76,10 +87,23 @@ export default function Home() {
       </header>
 
       <div className="wheel-wrap">
-        <div className="pointer" aria-hidden />
+        {/* Fixed gold outer wall — does not rotate */}
+        <svg className="wheel-frame" viewBox="-240 -240 480 480" aria-hidden>
+          <defs>
+            <radialGradient id="wall" cx="50%" cy="42%" r="60%">
+              <stop offset="0%" stopColor="#ffe79a" />
+              <stop offset="55%" stopColor="var(--gold)" />
+              <stop offset="100%" stopColor="var(--gold-deep)" />
+            </radialGradient>
+          </defs>
+          <circle cx={0} cy={0} r={R + 30} fill="url(#wall)" stroke="#a87a00" strokeWidth={4} />
+          <circle cx={0} cy={0} r={R + 12} fill="#2a0a3d" stroke="#a87a00" strokeWidth={3} />
+        </svg>
+
+        {/* Rotating face + pegs */}
         <svg
           className="wheel"
-          viewBox="-220 -220 440 440"
+          viewBox="-240 -240 480 480"
           style={{
             transform: `rotate(${rotation}deg)`,
             transition: spinning
@@ -87,7 +111,6 @@ export default function Home() {
               : "none",
           }}
         >
-          <circle cx={0} cy={0} r={R + 8} fill="#2a0a3d" stroke="var(--gold)" strokeWidth={6} />
           {segments.map(({ video, i, centerAngle, labelPos, path }) => (
             <g key={video.session}>
               <path d={path} fill={COLORS[i % COLORS.length]} stroke="#fff" strokeWidth={1.5} />
@@ -95,17 +118,53 @@ export default function Home() {
                 <text
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize={26}
-                  fontWeight={800}
+                  fontSize={30}
                   fill="#fff"
-                  style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.35)", strokeWidth: 3 }}
+                  style={{
+                    fontFamily: '"Anton", system-ui, sans-serif',
+                    paintOrder: "stroke",
+                    stroke: "rgba(0,0,0,0.45)",
+                    strokeWidth: 4,
+                    letterSpacing: "1px",
+                  }}
                 >
                   {video.session}
                 </text>
               </g>
             </g>
           ))}
-          <circle cx={0} cy={0} r={26} fill="var(--gold)" stroke="var(--gold-deep)" strokeWidth={4} />
+          {/* Pegs around the rim */}
+          {pegs.map((p, i) => (
+            <circle
+              key={i}
+              cx={p.x}
+              cy={p.y}
+              r={7}
+              fill="#fff8d6"
+              stroke="#a87a00"
+              strokeWidth={2}
+            />
+          ))}
+          {/* Center hub */}
+          <circle cx={0} cy={0} r={30} fill="url(#wall)" stroke="#a87a00" strokeWidth={4} />
+          <circle cx={0} cy={0} r={10} fill="#a87a00" />
+        </svg>
+
+        {/* Fixed clapper pointer at top */}
+        <svg className="clapper" viewBox="-30 -10 60 80" aria-hidden>
+          <circle cx={0} cy={4} r={9} fill="url(#wall2)" stroke="#a87a00" strokeWidth={3} />
+          <defs>
+            <radialGradient id="wall2" cx="40%" cy="35%" r="70%">
+              <stop offset="0%" stopColor="#fff3c2" />
+              <stop offset="100%" stopColor="var(--gold-deep)" />
+            </radialGradient>
+          </defs>
+          <path
+            d="M -11 4 L 11 4 L 4 60 Q 0 70 -4 60 Z"
+            fill="#e63946"
+            stroke="#8a0f1a"
+            strokeWidth={2}
+          />
         </svg>
       </div>
 
@@ -149,30 +208,38 @@ function Styles() {
         text-align: center;
       }
       .head h1 {
-        font-size: clamp(28px, 6vw, 44px);
-        letter-spacing: 0.5px;
-        text-shadow: 0 2px 0 var(--gold-deep);
+        font-family: "Bungee", system-ui, sans-serif;
+        font-size: clamp(30px, 7vw, 52px);
+        letter-spacing: 1px;
+        text-shadow: 0 3px 0 var(--gold-deep), 0 5px 8px rgba(0,0,0,0.5);
         color: var(--gold);
+        line-height: 1.1;
       }
-      .head p { margin-top: 8px; opacity: 0.85; }
+      .head p { margin-top: 10px; opacity: 0.85; }
       .wheel-wrap {
         position: relative;
-        width: min(92vw, 460px);
-        margin: 28px 0 8px;
+        width: min(92vw, 480px);
+        aspect-ratio: 1 / 1;
+        margin: 30px 0 8px;
       }
-      .wheel { width: 100%; height: auto; display: block; filter: drop-shadow(0 12px 30px rgba(0,0,0,0.45)); }
-      .pointer {
+      .wheel-frame,
+      .wheel {
         position: absolute;
-        top: -6px;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .wheel-frame { filter: drop-shadow(0 14px 34px rgba(0,0,0,0.5)); }
+      .clapper {
+        position: absolute;
+        top: -3%;
         left: 50%;
         transform: translateX(-50%);
-        width: 0;
-        height: 0;
-        border-left: 18px solid transparent;
-        border-right: 18px solid transparent;
-        border-top: 34px solid var(--gold);
-        filter: drop-shadow(0 2px 3px rgba(0,0,0,0.5));
-        z-index: 2;
+        width: 13%;
+        height: auto;
+        filter: drop-shadow(0 3px 4px rgba(0,0,0,0.55));
+        z-index: 3;
       }
       .spin-btn {
         margin-top: 22px;
